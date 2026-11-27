@@ -1,0 +1,3 @@
+- insert:
+    - id: plugin-update-all
+      name: 'dsh-plugin-batch-updater'

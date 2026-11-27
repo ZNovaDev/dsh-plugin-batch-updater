@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bulk plugin updates",
+    "description": "Updating a plugin in DSH means opening its detail page and pressing Update, one by one — this tab updates all of them at once. Open Plugins in the sidebar, switch to the Updates tab, and press Update all: the tab checks every bundle installed from an npm registry and installs the newest compatible version of each one in turn through DSH's own plugin updater, the same update a bundle's page performs. It shows progress per plugin, can be stopped between plugins, and retries a failed one. Plugins installed from Git or a local directory are not included. Updates that change a plugin's Host code need a DeepSeek Harness restart to take effect."
+  }
+}

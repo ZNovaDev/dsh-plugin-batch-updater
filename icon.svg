@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="Bulk plugin updates">
+  <g fill="none" stroke="#247bbf" stroke-width="3.2" stroke-linecap="round">
+    <path d="M 18 8 A 10 10 0 0 1 23.74 26.19"/>
+    <path d="M 18 28 A 10 10 0 0 1 12.26 9.81"/>
+  </g>
+  <g fill="#247bbf">
+    <path d="M 23.74 26.19 L 25.88 20.54 L 29.78 26.11 Z"/>
+    <path d="M 12.26 9.81 L 10.12 15.46 L 6.22 9.89 Z"/>
+  </g>
+</svg>
