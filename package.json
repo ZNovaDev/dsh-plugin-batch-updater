@@ -22,6 +22,9 @@
     "url": "https://github.com/ZNovaDev/dsh-plugin-batch-updater/issues"
   },
   "type": "module",
+  "scripts": {
+    "test": "node --test"
+  },
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",

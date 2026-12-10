@@ -19,6 +19,7 @@ window.__ModuleLoader__.load({
     const NS = 'pluginUpdateAll'
     const SLOT = 'plugins.tab'
     const TAB_ID = 'plugin-update-all'
+    const SELF_NAME = 'dsh-plugin-batch-updater'
     /** Installs run through pnpm; four registry checks in flight keep the wait honest without a burst. */
     const CHECK_CONCURRENCY = 4
 
@@ -32,8 +33,15 @@ window.__ModuleLoader__.load({
       checkFailed: '{count} version check(s) failed',
       checksAllFailed: 'Could not check for plugin updates',
       checksAllFailedDetail: 'The plugin registry did not answer. Check again, or read the Plugins list for details.',
+      checksPartialFailed: 'Checked updates; {count} version check(s) failed',
+      checksPartialFailedDetail: 'Every other plugin that can update from its registry already has its latest compatible version.',
+      checkFailedDetails: 'View failed check details ({count})',
       recheck: 'Check again',
       updateAll: 'Update all ({count})',
+      updateSelected: 'Update selected ({count})',
+      selectAll: 'Select all',
+      deselectAll: 'Deselect all',
+      selectRow: 'Select {name} for update',
       runningSummary: 'Updating {index}/{total}',
       updating: 'Installing {name}; this can take a minute…',
       stop: 'Stop',
@@ -51,6 +59,7 @@ window.__ModuleLoader__.load({
       cancelled: 'The update was cancelled',
       failedGeneric: 'The update failed',
       gitNote: 'Plugins installed from Git or a local directory are not part of a bulk update.',
+      gitNoteWithCount: '{count} plugin(s) installed from Git or a local directory are not part of a bulk update.',
     }
 
     const zh = {
@@ -63,8 +72,15 @@ window.__ModuleLoader__.load({
       checkFailed: '{count} 个插件的版本检查失败',
       checksAllFailed: '无法检查插件更新',
       checksAllFailedDetail: '注册表没有给出结果。可以重新检查，或到「已安装」列表查看具体报错。',
+      checksPartialFailed: '已完成检查，{count} 个插件的版本检查失败',
+      checksPartialFailedDetail: '其余能从注册表更新的插件都已经是可用的最新兼容版本。',
+      checkFailedDetails: '查看失败详情（{count}）',
       recheck: '重新检查',
       updateAll: '全部更新（{count}）',
+      updateSelected: '更新所选（{count}）',
+      selectAll: '全选',
+      deselectAll: '取消全选',
+      selectRow: '选择更新 {name}',
       runningSummary: '正在更新 {index}/{total}',
       updating: '正在安装 {name}，这一步可能要一会儿…',
       stop: '停止',
@@ -82,6 +98,7 @@ window.__ModuleLoader__.load({
       cancelled: '更新已取消',
       failedGeneric: '更新失败',
       gitNote: '从 Git 或本地目录安装的插件不参与批量更新。',
+      gitNoteWithCount: '另有 {count} 个从 Git 或本地目录安装的插件不参与批量更新。',
     }
 
     const CSS = `
@@ -107,9 +124,14 @@ window.__ModuleLoader__.load({
         var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
       .upd-note { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
       .upd-list { display: flex; flex-direction: column; gap: 0; margin: 0; padding: 0; list-style: none; }
-      .upd-row { display: flex; align-items: center; gap: 12px; margin: 0 -8px; padding: 8px;
+      .upd-row { display: flex; align-items: center; gap: 12px; margin: 0; padding: 8px;
         border-radius: 12px; }
       @media (hover: hover) { .upd-row:hover { background: var(--dsw-alias-interactive-bg-hover); } }
+      .upd-check { width: 15px; height: 15px; margin: 0; flex: none;
+        accent-color: var(--dsw-alias-button-primary-fill); cursor: pointer; }
+      .upd-check:disabled { opacity: 0.45; cursor: default; }
+      .upd-check:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid
+        var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px; }
       .upd-row-main { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
       .upd-row-title { overflow: hidden; font-size: 14px; line-height: 20px; font-weight: 500;
         color: var(--dsw-alias-label-primary); text-overflow: ellipsis; white-space: nowrap; }
@@ -139,6 +161,15 @@ window.__ModuleLoader__.load({
         color: var(--dsw-alias-label-primary); }
       .upd-empty-text { margin: 0; max-width: 420px; font-size: 13px; line-height: 20px;
         color: var(--dsw-alias-label-secondary); }
+      .upd-details { font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
+      .upd-details summary { cursor: pointer; color: var(--dsw-alias-state-error-primary); user-select: none; }
+      .upd-details summary:focus-visible { outline: var(--dsw-focus-ring-width, 2px) solid
+        var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); outline-offset: 2px;
+        border-radius: 4px; }
+      .upd-details-list { margin: 6px 0 0; padding: 0 0 0 18px; display: flex; flex-direction: column; gap: 4px; }
+      .upd-details-item { overflow-wrap: anywhere; }
+      .upd-details-name { font-family: var(--ds-font-family-code, ui-monospace, monospace);
+        color: var(--dsw-alias-label-primary); }
       .upd-footer { margin: 0; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-tertiary); }
     `
 
@@ -160,8 +191,11 @@ window.__ModuleLoader__.load({
     }
 
     /** The newer version the Host can install: a bundle that accepts this runtime, not deprecated, not a prerelease. */
-    function candidate(versions) {
+    function candidate(versions, currentVersion) {
+      if (!Array.isArray(versions)) return undefined
       return versions.find(version => version.bundle === true
+        && typeof version.version === 'string'
+        && version.version !== currentVersion
         && version.incompatible === undefined
         && version.deprecated === undefined
         && version.prerelease !== true)
@@ -220,47 +254,95 @@ window.__ModuleLoader__.load({
       const load = async () => {
         if (running || store.getSnapshot().phase === 'checking') return
         store.set({
-          phase: 'checking', rows: [], failedChecks: 0, problem: '', active: '', done: null,
-          progress: null, checkProgress: { done: 0, total: 0 }, stopping: false,
+          phase: 'checking', rows: [], failedCheckItems: [], totalTargets: 0, nonRegistryCount: 0,
+          problem: '', active: '', done: null, progress: null, checkProgress: { done: 0, total: 0 }, stopping: false,
         })
         try {
           const listing = await ctx.remote.pluginManager.listBundles()
           if (!listing.ok) throw new Error(listing.error.message)
-          const targets = listing.value.filter(bundle => bundle.installed === true
+          const profileBundles = listing.value.filter(bundle => bundle.installed === true
             && bundle.availability === 'profile'
-            && bundle.removable === true
-            && bundle.update === 'registry'
+            && bundle.removable === true)
+          const targets = profileBundles.filter(bundle => bundle.update === 'registry'
             && typeof bundle.version === 'string')
-          store.set({ ...store.getSnapshot(), checkProgress: { done: 0, total: targets.length } })
+          const nonRegistryCount = profileBundles.filter(bundle => bundle.update !== 'registry').length
+          store.set({
+            ...store.getSnapshot(),
+            totalTargets: targets.length,
+            nonRegistryCount,
+            checkProgress: { done: 0, total: targets.length },
+          })
           const checks = await mapLimit(targets, CHECK_CONCURRENCY, async (bundle) => {
-            const answer = await ctx.remote.pluginManager.listVersions(bundle.name, {})
+            let answer
+            try {
+              answer = await ctx.remote.pluginManager.listVersions(bundle.name, {})
+            } catch (error) {
+              answer = { ok: false, error: { message: String(error && error.message ? error.message : error) } }
+            }
             const state = store.getSnapshot()
             const done = state.checkProgress === null ? 0 : state.checkProgress.done + 1
             store.set({ ...state, checkProgress: { done, total: targets.length } })
             return { bundle, answer }
           })
           const rows = []
-          let failedChecks = 0
+          const failedCheckItems = []
           for (const { bundle, answer } of checks) {
-            if (!answer.ok || answer.value.status !== 'listed') { failedChecks += 1; continue }
-            const next = candidate(answer.value.versions)
+            if (!answer || !answer.ok) {
+              const errMsg = answer && answer.error && answer.error.message
+                ? String(answer.error.message)
+                : t('failedGeneric')
+              failedCheckItems.push({ name: bundle.name, title: titleOf(ctx, bundle), error: errMsg })
+              continue
+            }
+            if (!answer.value || answer.value.status !== 'listed') {
+              const statusMsg = answer.value && typeof answer.value.status === 'string'
+                ? answer.value.status
+                : t('failedGeneric')
+              failedCheckItems.push({ name: bundle.name, title: titleOf(ctx, bundle), error: statusMsg })
+              continue
+            }
+            const next = candidate(answer.value.versions, bundle.version)
             if (next === undefined) continue
             rows.push({
               name: bundle.name, title: titleOf(ctx, bundle), from: bundle.version,
-              to: next.version, registry: answer.value.registry, status: 'pending', error: '',
+              to: next.version, registry: answer.value.registry, status: 'pending', error: '', selected: true,
             })
           }
+          // Run self-update last so updating this bundle does not interrupt remaining queue items.
+          rows.sort((a, b) => (a.name === SELF_NAME ? 1 : 0) - (b.name === SELF_NAME ? 1 : 0))
           store.set({
-            phase: 'ready', rows, failedChecks, problem: '', active: '', done: null,
-            progress: null, checkProgress: null, stopping: false,
+            phase: 'ready', rows, failedCheckItems, totalTargets: targets.length, nonRegistryCount,
+            problem: '', active: '', done: null, progress: null, checkProgress: null, stopping: false,
           })
         } catch (error) {
           store.set({
-            phase: 'ready', rows: [], failedChecks: 0, stopping: false, checkProgress: null,
+            phase: 'ready', rows: [], failedCheckItems: [], totalTargets: 0, nonRegistryCount: 0,
+            stopping: false, checkProgress: null,
             problem: String(error && error.message ? error.message : error),
             active: '', done: null, progress: null,
           })
         }
+      }
+
+      const toggleRow = (name) => {
+        if (running) return
+        const state = store.getSnapshot()
+        const rows = state.rows.map(row => (row.name === name && row.status === 'pending'
+          ? { ...row, selected: !row.selected }
+          : row))
+        store.set({ ...state, rows })
+      }
+
+      const toggleAll = () => {
+        if (running) return
+        const state = store.getSnapshot()
+        const pending = state.rows.filter(row => row.status === 'pending')
+        if (pending.length === 0) return
+        const nextSelected = !pending.every(row => row.selected)
+        const rows = state.rows.map(row => (row.status === 'pending'
+          ? { ...row, selected: nextSelected }
+          : row))
+        store.set({ ...state, rows })
       }
 
       const run = async (only) => {
@@ -268,12 +350,14 @@ window.__ModuleLoader__.load({
         const state = store.getSnapshot()
         const queue = state.rows
           .map((row, index) => ({ row, index }))
-          .filter((entry) => only === undefined ? entry.row.status === 'pending' : only.includes(entry.row.name))
+          .filter(entry => (only === undefined
+            ? entry.row.status === 'pending' && entry.row.selected
+            : only.includes(entry.row.name)))
         if (queue.length === 0) return
         running = true
         stopRequested = false
         const rows = state.rows.slice()
-        for (const { index } of queue) rows[index] = { ...rows[index], status: 'pending', error: '' }
+        for (const { index } of queue) rows[index] = { ...rows[index], status: 'pending', error: '', selected: true }
         store.set({ ...state, phase: 'running', rows: rows.slice(), done: null, active: '', stopping: false })
         let ok = 0
         let restart = 0
@@ -319,16 +403,28 @@ window.__ModuleLoader__.load({
 
       return function UpdateAllSection() {
         const [state, setState] = React.useState(store.getSnapshot())
-        React.useEffect(() => store.subscribe(() => { setState(store.getSnapshot()) }), [])
+        React.useEffect(() => {
+          setState(store.getSnapshot())
+          return store.subscribe(() => { setState(store.getSnapshot()) })
+        }, [])
         React.useEffect(() => {
           // The store outlives this component, so a tab switch never re-checks or restarts anything.
           if (store.getSnapshot().phase === 'idle') void load()
         }, [])
 
         const snapshot = state.phase === 'idle' ? { ...state, phase: 'checking' } : state
-        const { phase, rows, failedChecks, problem, active, done, progress, stopping } = snapshot
+        const {
+          phase, rows, failedCheckItems, totalTargets, nonRegistryCount,
+          problem, active, done, progress, stopping,
+        } = snapshot
         const checkProgress = snapshot.checkProgress
-        const pendingCount = rows.filter(row => row.status === 'pending').length
+        const pendingRows = rows.filter(row => row.status === 'pending')
+        const pendingCount = pendingRows.length
+        const selectedCount = pendingRows.filter(row => row.selected).length
+        const allPendingSelected = pendingCount > 0 && selectedCount === pendingCount
+        const failedChecks = failedCheckItems.length
+        const allChecksFailed = failedChecks > 0 && totalTargets > 0 && failedChecks === totalTargets
+        const hasRestart = rows.some(row => row.status === 'restart')
         const busy = phase === 'checking' || phase === 'running'
 
         let statusText
@@ -353,8 +449,11 @@ window.__ModuleLoader__.load({
         } else if (rows.length > 0) {
           statusText = t('available', { count: String(rows.length) })
           tone = 'info'
-        } else if (failedChecks > 0) {
+        } else if (allChecksFailed) {
           statusText = t('checksAllFailed')
+          tone = 'error'
+        } else if (failedChecks > 0) {
+          statusText = t('checksPartialFailed', { count: String(failedChecks) })
           tone = 'error'
         } else {
           statusText = t('upToDate')
@@ -363,13 +462,15 @@ window.__ModuleLoader__.load({
 
         const children = []
         if (phase === 'ready' && rows.length === 0) {
-          const failedAll = failedChecks > 0
+          const isAllFailure = problem !== '' || allChecksFailed
           children.push(h('div', { key: 'empty', className: 'upd-empty' },
             h('p', { className: 'upd-empty-title' },
-              problem !== '' ? t('checksAllFailed') : failedAll ? t('checksAllFailed') : t('upToDate')),
+              isAllFailure ? t('checksAllFailed')
+                : failedChecks > 0 ? t('checksPartialFailed', { count: String(failedChecks) })
+                  : t('upToDate')),
             h('p', { className: 'upd-empty-text' },
-              problem !== '' ? t('checksAllFailedDetail')
-                : failedAll ? t('checkFailed', { count: String(failedChecks) })
+              isAllFailure ? t('checksAllFailedDetail')
+                : failedChecks > 0 ? t('checksPartialFailedDetail')
                   : t('upToDateDetail')),
             h('button', {
               type: 'button', className: 'upd-btn', 'data-size': 'sm', disabled: busy,
@@ -381,6 +482,16 @@ window.__ModuleLoader__.load({
           children.push(h('ul', { key: 'list', className: 'upd-list' }, rows.map(row => h('li', {
             key: row.name, className: 'upd-row', 'data-status': row.status,
           },
+          row.status === 'pending'
+            ? h('input', {
+              type: 'checkbox',
+              className: 'upd-check',
+              checked: row.selected,
+              disabled: busy,
+              'aria-label': t('selectRow', { name: row.title }),
+              onChange: () => { toggleRow(row.name) },
+            })
+            : null,
           h('div', { className: 'upd-row-main' },
             h('div', { className: 'upd-row-title', title: row.title }, row.title),
             h('div', { className: 'upd-row-name' }, row.name),
@@ -404,19 +515,39 @@ window.__ModuleLoader__.load({
         if (phase === 'running') {
           children.push(h('p', { key: 'running', className: 'upd-note' },
             active === '' ? t('runningSummary', { index: '1', total: '1' }) : t('updating', { name: active })))
-        } else if (done !== null && done.restart > 0) {
+        } else if (hasRestart) {
           children.push(h('p', { key: 'restart', className: 'upd-note' }, t('restartNote')))
-        } else if (done === null && failedChecks > 0 && rows.length > 0) {
-          children.push(h('p', { key: 'failed-checks', className: 'upd-note' },
-            t('checkFailed', { count: String(failedChecks) })))
         }
-        children.push(h('p', { key: 'git', className: 'upd-footer' }, t('gitNote')))
+        if (phase === 'ready' && failedChecks > 0) {
+          children.push(h('details', { key: 'failed-details', className: 'upd-details' },
+            h('summary', null, t('checkFailedDetails', { count: String(failedChecks) })),
+            h('ul', { className: 'upd-details-list' }, failedCheckItems.map(item => h('li', {
+              key: item.name, className: 'upd-details-item',
+            },
+            h('span', { className: 'upd-details-name' },
+              item.title !== item.name ? `${item.title} (${item.name})` : item.name),
+            `: ${item.error}`,
+            ))),
+          ))
+        }
+        children.push(h('p', { key: 'git', className: 'upd-footer' },
+          nonRegistryCount > 0 ? t('gitNoteWithCount', { count: String(nonRegistryCount) }) : t('gitNote')))
+
+        const primaryLabel = allPendingSelected || pendingCount === 0
+          ? t('updateAll', { count: String(pendingCount) })
+          : t('updateSelected', { count: String(selectedCount) })
 
         return h('section', { className: 'upd-root', 'aria-busy': busy ? 'true' : 'false' },
           h('style', null, CSS),
           h('div', { className: 'upd-toolbar' },
             h('p', { className: 'upd-summary', 'data-tone': tone, role: 'status', 'aria-live': 'polite' }, statusText),
             h('div', { className: 'upd-actions' },
+              pendingCount > 1
+                ? h('button', {
+                  type: 'button', className: 'upd-btn', disabled: busy,
+                  onClick: () => { toggleAll() },
+                }, allPendingSelected ? t('deselectAll') : t('selectAll'))
+                : null,
               h('button', {
                 type: 'button', className: 'upd-btn', disabled: busy,
                 onClick: () => { void load() },
@@ -428,9 +559,9 @@ window.__ModuleLoader__.load({
                 }, stopping ? t('stopping') : t('stop'))
                 : h('button', {
                   type: 'button', className: 'upd-btn', 'data-kind': 'primary',
-                  disabled: busy || pendingCount === 0,
+                  disabled: busy || selectedCount === 0,
                   onClick: () => { void run() },
-                }, t('updateAll', { count: String(pendingCount) })),
+                }, primaryLabel),
             ),
           ),
           children,
@@ -444,8 +575,8 @@ window.__ModuleLoader__.load({
         ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'plugin-update-all: dictionaries')
         const t = ctx.locale.bind(NS)
         const store = createStore({
-          phase: 'idle', rows: [], failedChecks: 0, problem: '', active: '', done: null,
-          progress: null, checkProgress: null, stopping: false,
+          phase: 'idle', rows: [], failedCheckItems: [], totalTargets: 0, nonRegistryCount: 0,
+          problem: '', active: '', done: null, progress: null, checkProgress: null, stopping: false,
         })
         const Section = makeSection(ctx, t, store)
         ctx.slots.inject(SLOT, () => ctx.slots.register({
