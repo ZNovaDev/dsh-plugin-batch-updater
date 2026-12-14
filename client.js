@@ -23,6 +23,25 @@ window.__ModuleLoader__.load({
     /** Installs run through pnpm; four registry checks in flight keep the wait honest without a burst. */
     const CHECK_CONCURRENCY = 4
 
+    /** DSH 0.3 declared one `options` parameter for `listBundles`; 0.2 declared none, and the
+     *  Remote gateway checks the argument count against the declaration. Probe both forms once
+     *  per page and remember the one that answered, so later checks never retry past a real error. */
+    let listBundlesArgs
+    async function fetchBundles(pluginManager) {
+      const forms = listBundlesArgs === undefined ? [[], [{}]] : [listBundlesArgs]
+      let lastError
+      for (const args of forms) {
+        try {
+          const listing = await pluginManager.listBundles(...args)
+          listBundlesArgs = args
+          return listing
+        } catch (error) {
+          lastError = error
+        }
+      }
+      throw lastError
+    }
+
     const en = {
       tab: 'Updates',
       checking: 'Checking installed plugins…',
@@ -258,7 +277,7 @@ window.__ModuleLoader__.load({
           problem: '', active: '', done: null, progress: null, checkProgress: { done: 0, total: 0 }, stopping: false,
         })
         try {
-          const listing = await ctx.remote.pluginManager.listBundles()
+          const listing = await fetchBundles(ctx.remote.pluginManager)
           if (!listing.ok) throw new Error(listing.error.message)
           const profileBundles = listing.value.filter(bundle => bundle.installed === true
             && bundle.availability === 'profile'

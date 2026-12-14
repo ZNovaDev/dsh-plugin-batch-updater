@@ -540,6 +540,41 @@ test('en and zh dictionaries match keys and placeholders, and package/locale JSO
   }
 })
 
+test('0.3-style gateway rejects the zero-argument listBundles form and the plugin adapts', async () => {
+  const callArity = []
+  const { harness, Section } = loadPlugin({
+    async listBundles(...args) {
+      callArity.push(args.length)
+      if (args.length === 0) throw new Error('client api: pluginManager/listBundles expected 1 argument(s), got 0')
+      return {
+        ok: true,
+        value: [
+          { name: 'pkg-eligible', installed: true, availability: 'profile', removable: true, update: 'registry', version: '1.0.0', meta: { title: { en: 'Eligible Plugin' } } },
+        ],
+      }
+    },
+    async listVersions() {
+      return { ok: true, value: { status: 'listed', registry: 'https://registry.npmjs.org', versions: [{ version: '1.2.0', bundle: true }] } }
+    },
+    async updateBundle() { throw new Error('should not be called') },
+  })
+
+  harness.mount(Section)
+  await flush()
+  const tree = harness.getTree()
+
+  const rows = findAll(tree, n => n.type === 'li' && n.props.className === 'upd-row')
+  assert.equal(rows.length, 1)
+  assert.match(textOf(rows[0]), /Eligible Plugin/)
+  // The first load probed the rejected zero-argument form, then the accepted one-argument form.
+  assert.deepEqual(callArity, [0, 1])
+
+  // A later check reuses the remembered form instead of probing again.
+  findButton(tree, 'Check again').props.onClick()
+  await flush()
+  assert.deepEqual(callArity, [0, 1, 1])
+})
+
 test('listBundles failure shows problem state and recheck recovers', async () => {
   let attempt = 0
   const { harness, Section } = loadPlugin({
