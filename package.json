@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-batch-updater",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Bulk plugin updates for DeepSeek Harness: one Updates tab on the Plugins page checks every installed registry plugin and updates all of them in one go through DSH's own plugin updater.",
   "keywords": [
     "deepseek-harness",
