@@ -769,3 +769,36 @@ test('live checking/running progress, aria-busy, reentrancy guards, single-item 
   assert.equal(textOf(findAll(tree, n => n.props.className === 'upd-summary')[0]), 'Finished: 1 updated, 0 need a restart, 0 failed')
   assert.equal(findButton(tree, 'Update all (0)').props.disabled, true)
 })
+
+test('refused version listings show reason, then problem, then status', async () => {
+  const { harness, Section } = loadPlugin({
+    async listBundles() {
+      return {
+        ok: true,
+        value: ['pkg-reason', 'pkg-problem', 'pkg-status'].map(name => ({
+          name, installed: true, availability: 'profile', removable: true, update: 'registry', version: '1.0.0',
+        })),
+      }
+    },
+    async listVersions(name) {
+      if (name === 'pkg-reason') {
+        return { ok: true, value: { status: 'refused', problem: 'network', reason: 'registry offline' } }
+      }
+      if (name === 'pkg-problem') {
+        return { ok: true, value: { status: 'refused', problem: 'unknown' } }
+      }
+      return { ok: true, value: { status: 'unreachable' } }
+    },
+    async updateBundle() { throw new Error('should not be called') },
+  })
+
+  harness.mount(Section)
+  await flush()
+  const tree = harness.getTree()
+
+  const details = findAll(tree, n => n.type === 'details')[0]
+  assert.ok(details, 'failed checks details should be rendered')
+  assert.match(textOf(details), /pkg-reason: registry offline/)
+  assert.match(textOf(details), /pkg-problem: unknown/)
+  assert.match(textOf(details), /pkg-status: unreachable/)
+})

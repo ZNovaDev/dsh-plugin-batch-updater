@@ -4,8 +4,8 @@
 
 DSH 更新插件只能一个个点进插件详情页、逐个点「更新」。这个插件在「插件」页加一个「可更新」标签：检查所有插件，点一次「全部更新」，全部升到最新兼容版本。
 
-> 需要 DeepSeek Harness `>= 0.2.2-rc.1 < 0.4.0`（Web / Desktop profile）。
-> 用到的远程接口（`pluginManager.listVersions` / `updateBundle`）自 0.2.2-rc.1 起提供；当前在 0.2.2-rc.5 上实测。
+> 需要 DeepSeek Harness `>= 0.4.0-rc.1 < 1.0.0`（Web / Desktop profile）。
+> 用到的远程接口：`pluginManager.listVersions` / `updateBundle`。
 
 ![可更新标签页预览](https://raw.githubusercontent.com/ZNovaDev/dsh-plugin-batch-updater/main/assets/preview.png)
 

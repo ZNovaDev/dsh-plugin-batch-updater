@@ -314,9 +314,12 @@ window.__ModuleLoader__.load({
               continue
             }
             if (!answer.value || answer.value.status !== 'listed') {
-              const statusMsg = answer.value && typeof answer.value.status === 'string'
-                ? answer.value.status
-                : t('failedGeneric')
+              const value = answer.value && typeof answer.value === 'object' ? answer.value : {}
+              const textOfValue = field => (typeof value[field] === 'string' && value[field].trim() !== '' ? value[field] : '')
+              const statusMsg = textOfValue('reason')
+                || textOfValue('problem')
+                || textOfValue('status')
+                || t('failedGeneric')
               failedCheckItems.push({ name: bundle.name, title: titleOf(ctx, bundle), error: statusMsg })
               continue
             }
@@ -589,7 +592,7 @@ window.__ModuleLoader__.load({
     }
 
     return {
-      inject: ['slots', 'locale', 'remote', 'remote.pluginManager'],
+      inject: ['slots', 'locale', 'remote', 'remote:pluginManager'],
       apply(ctx) {
         ctx.effect(() => ctx.locale.register(NS, { en, zh }), 'plugin-update-all: dictionaries')
         const t = ctx.locale.bind(NS)
